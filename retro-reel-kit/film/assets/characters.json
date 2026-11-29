@@ -1,0 +1,13 @@
+{
+ "_doc": "Registri tokoh. Kunci = id tokoh (huruf kecil, tanpa spasi). Aset PNG diberi nama <id>_portrait_<emosi>.png dan <id>_sprite_<arah>_<frame>.png. Tambah tokoh baru di sini (jangan ubah tokoh lama agar tampilannya konsisten antarepisode).",
+ "rani": {"name": "Ners Rani", "role": "perawat pelaksana", "skin": "medium", "hair": "hijab", "headColor": "#ff8fbf", "outfit": "scrub", "outfitColor": "#2fc2b0", "shoeColor": "#ffffff", "extras": ["badge"], "blip": 880, "bg": "#bff3ea"},
+ "bima": {"name": "Bima", "role": "radiografer / staf USG", "skin": "tan", "hair": "spiky", "hairColor": "#2e2433", "outfit": "scrub", "outfitColor": "#4aa0f5", "extras": ["badge"], "blip": 520, "bg": "#cfe4ff"},
+ "wening": {"name": "Ners Wening", "role": "perawat senior, tim K3RS", "skin": "light", "hair": "hijab", "headColor": "#a77cf0", "outfit": "coat", "shirtColor": "#ffd84a", "extras": ["glasses", "badge", "stethoscope"], "blip": 740, "bg": "#e6d9ff"},
+ "darmo": {"name": "Pak Darmo", "role": "petugas sanitasi / IPAL", "skin": "tan", "hair": "short", "hairColor": "#4a3b52", "outfit": "uniform", "outfitColor": "#7fd35a", "collarColor": "#ffd84a", "hat": "helmet", "hatColor": "#ffd84a", "extras": ["mustache"], "blip": 440, "bg": "#dff6c8"},
+ "tika": {"name": "Mbak Tika", "role": "staf mutu (PMKP)", "skin": "light", "hair": "bob", "hairColor": "#7a4a2a", "outfit": "uniform", "outfitColor": "#f59a3a", "collarColor": "#ffffff", "extras": ["glasses", "badge"], "blip": 990, "bg": "#ffe3c4"},
+ "laras": {"name": "dr. Laras", "role": "dokter jaga", "skin": "light", "hair": "long", "hairColor": "#2e2433", "outfit": "coat", "shirtColor": "#ff8fbf", "extras": ["stethoscope", "badge"], "blip": 660, "bg": "#ffd9ea"},
+ "joko": {"name": "Pak Joko", "role": "satpam / regu pemadam", "skin": "medium", "hair": "short", "hairColor": "#2e2433", "outfit": "uniform", "outfitColor": "#5b6ee8", "collarColor": "#ffffff", "hat": "helmet", "hatColor": "#e8413c", "extras": ["badge"], "blip": 400, "bg": "#d6dcff"},
+ "wawan": {"name": "Mas Wawan", "role": "apoteker", "skin": "medium", "hair": "short", "hairColor": "#3a2b40", "outfit": "coat", "shirtColor": "#7fd35a", "extras": ["glasses", "badge"], "blip": 600, "bg": "#d8f5d0"},
+ "siti": {"name": "Bu Siti", "role": "pasien", "skin": "medium", "hair": "hijab", "headColor": "#ffd84a", "outfit": "gown", "outfitColor": "#9fd4f0", "extras": [], "blip": 700, "bg": "#fff2c2"},
+ "budi": {"name": "Pak Budi", "role": "pasien", "skin": "tan", "hair": "bald", "hairColor": "#c8c8d8", "outfit": "gown", "outfitColor": "#9fd4f0", "extras": ["mustache"], "blip": 380, "bg": "#d9efff"}
+}

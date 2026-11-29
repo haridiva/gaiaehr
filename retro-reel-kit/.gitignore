@@ -1,0 +1,9 @@
+out/
+film/audio/
+film/timeline.json
+film/film.json
+film/beats.json
+film/spec.json
+film/fonts/unifont.otf
+film/lib/motion.js
+node_modules/

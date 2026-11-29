@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#fff7e8;font:14px monospace}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas><script type="module">
+import { overworld, portrait, EMOTIONS } from './lib/chars.js';
+import { PROPS, propSprite } from './lib/props.js';
+import { drawRoom, propList, drawProp } from './lib/rooms.js';
+const P = new URLSearchParams(location.search);
+const chars = await (await fetch('assets/characters.json')).json();
+const ids = Object.keys(chars).filter(k => !k.startsWith('_')).filter(k => !P.get('only') || P.get('only').split(',').includes(k));
+const S = 4, dirs = ['down','up','left','right'], frames = ['idle','walk1','walk2'];
+const rowH = 44*S + 30, cv = document.getElementById('c');
+cv.width = 12*18*S + EMOTIONS.length*42*S + 40; cv.height = ids.length*rowH + 20;
+const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+ctx.fillStyle = '#fff7e8'; ctx.fillRect(0,0,cv.width,cv.height);
+const out = {};
+ids.forEach((id, r) => {
+  const c = { id, ...chars[id] }; const y0 = 10 + r*rowH;
+  ctx.fillStyle = '#2b1d3a'; ctx.fillText(id + ' — ' + c.name, 10, y0 + 12);
+  let x = 10;
+  dirs.forEach(d => frames.forEach(f => { const s = overworld(c, d, f); ctx.drawImage(s, x, y0 + 20, s.width*S, s.height*S); out[`tokoh/${id}/${id}__sprite__${({down:'bawah',up:'atas',left:'kiri',right:'kanan'})[d]}-${({idle:'diam',walk1:'jalan1',walk2:'jalan2'})[f]}`] = s; x += 18*S; }));
+  EMOTIONS.forEach(e => { const p = portrait(c, e); ctx.fillStyle = c.bg || '#ddd'; ctx.fillRect(x, y0+20, 42*S, 42*S); ctx.drawImage(p, x, y0 + 20, p.width*S, p.height*S); ctx.fillStyle='#2b1d3a'; ctx.fillText(e, x, y0 + 20 + 42*S + 8); out[`tokoh/${id}/${id}__potret__${e}`] = p; x += 42*S; });
+});
+for (const k of Object.keys(PROPS)) out[`prop/prop__${k}`] = propSprite(k);
+const rooms = await (await fetch('assets/rooms.json')).json();
+for (const [k, r] of Object.entries(rooms)) { if (k.startsWith('_')) continue; const c = document.createElement('canvas'); c.width = 192; c.height = 160; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; drawRoom(x, r); propList(r.props).sort((a, b) => a.py + a.h - b.py - b.h).forEach((o) => drawProp(x, o)); c.mw = 0; out[`ruang/ruang__${k}`] = c; }
+window.EXPORT = () => Object.fromEntries(Object.entries(out).map(([k, s]) => { const c2 = document.createElement('canvas'); const sc = s.width > 100 ? 4 : 8; c2.width = s.width*sc; c2.height = s.height*sc; const x2 = c2.getContext('2d'); x2.imageSmoothingEnabled=false; x2.drawImage(s,0,0,c2.width,c2.height); return [k, c2.toDataURL('image/png')]; }));
+window.ready = true;
+</script></body></html>
