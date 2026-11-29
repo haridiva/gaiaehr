@@ -12,34 +12,51 @@ export const PAL = {
   X: '#1a1a24', C: '#9be7ff', M: '#f6a0a0', I: '#c9f0d0', i: '#8ccf9c', E: '#2b1d3a',
 };
 
+import { snap } from './palette.js';
 const cache = new Map();
 
 // rows: array of equal-length strings; '.' or ' ' = transparent. pal: char -> colour.
-// opts.outline: colour or false. Returns an offscreen canvas with a 1px margin for the outline.
+// opts.outline: colour or false. opts.budget: max colours in this sprite INCLUDING the outline
+// (NES+ rule: small 3, 16x16 4, large 5, main-character portrait 6); extra colours are merged
+// into their nearest neighbour, least-used first. Every colour is snapped to the NES+ palette.
+// Returns an offscreen canvas with a 1px margin for the outline.
 export function sprite(key, rows, pal = PAL, opts = {}) {
   if (cache.has(key)) return cache.get(key);
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
   const outline = opts.outline === undefined ? PAL.K : opts.outline;
   const m = outline ? 1 : 0;
-  const cv = document.createElement('canvas');
-  cv.width = w + 2 * m; cv.height = h + 2 * m;
-  const ctx = cv.getContext('2d');
+  const W2 = w + 2 * m, H2 = h + 2 * m;
   const solid = (x, y) => y >= 0 && y < h && x >= 0 && x < w && rows[y][x] && rows[y][x] !== '.' && rows[y][x] !== ' ';
+  const px = new Array(W2 * H2).fill(null);
   if (outline) {
-    ctx.fillStyle = outline;
     for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
       if (solid(x, y)) continue;
-      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) ctx.fillRect(x + m, y + m, 1, 1);
+      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) px[(y + m) * W2 + x + m] = snap(outline);
     }
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const ch = rows[y][x];
     if (!solid(x, y)) continue;
-    const c = pal[ch] ?? PAL[ch];
-    if (!c) continue;
-    ctx.fillStyle = c; ctx.fillRect(x + m, y + m, 1, 1);
+    const c = pal[rows[y][x]] ?? PAL[rows[y][x]];
+    if (c) px[(y + m) * W2 + x + m] = snap(c);
   }
+  const budget = opts.budget ?? (Math.max(w, h) <= 8 ? 3 : Math.max(w, h) <= 16 ? 4 : 5);
+  const rgb = (hx) => [1, 3, 5].map((i) => parseInt(hx.slice(i, i + 2), 16));
+  const dist = (a2, b2) => { const A = rgb(a2), B = rgb(b2); return (A[0] - B[0]) ** 2 * 2 + (A[1] - B[1]) ** 2 * 4 + (A[2] - B[2]) ** 2 * 3; };
+  for (;;) {
+    const cnt = new Map(); for (const c of px) if (c) cnt.set(c, (cnt.get(c) || 0) + 1);
+    if (cnt.size <= budget) break;
+    const keep = outline ? snap(outline) : null;
+    const [victim] = [...cnt.entries()].filter(([c]) => c !== keep).sort((a2, b2) => a2[1] - b2[1])[0];
+    let best = null, bd = 1e12;
+    for (const c of cnt.keys()) if (c !== victim) { const dd = dist(c, victim); if (dd < bd) { bd = dd; best = c; } }
+    for (let i = 0; i < px.length; i++) if (px[i] === victim) px[i] = best;
+  }
+  const cv = document.createElement('canvas');
+  cv.width = W2; cv.height = H2;
+  const ctx = cv.getContext('2d');
+  for (let i = 0; i < px.length; i++) if (px[i]) { ctx.fillStyle = px[i]; ctx.fillRect(i % W2, Math.floor(i / W2), 1, 1); }
   cv.mw = m;
+  cv.colors = new Set(px.filter(Boolean)).size;
   cache.set(key, cv);
   return cv;
 }

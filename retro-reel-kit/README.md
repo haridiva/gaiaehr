@@ -19,6 +19,29 @@ Jalankan dari folder kit: `SK=<Base directory skill motion-reel> ./make.sh` (±2
 `plan.py` keluar dengan kode 2 bila film > 88 dtk (`MAXDUR`), kode 1 bila spec salah (pesannya
 menyebut adegan/langkah).
 
+## Gaya "NES+" (wajib dipatuhi; dirangkum dari pilar artikel rujukan dr. Cahya)
+Tujuannya menghindari "uncanny valley" game retro modern. Mesin kit sudah menegakkan aturan ini
+secara otomatis; saat membuat tokoh/prop/ruangan baru, ikuti juga semangatnya:
+1. **Batas warna per sprite (termasuk garis tepi)**: sprite kecil (≤ 8 px) 3 warna, 16x16 4 warna,
+   sprite besar 5 warna; potret tokoh utama boleh 6 (pengecualian tokoh utama). `sprite()` di
+   lib/pixel.js menggabungkan warna berlebih secara otomatis (`budget`). Tokoh memakai peran warna:
+   gelap (garis/mata/rambut gelap), kulit, putih, utama (seragam), sekunder (rambut/hijab/helm).
+2. **Blok warna ≥ 2 piksel**: tanpa dither, tanpa titik hiasan 1 piksel (lencana, stetoskop 1 px
+   dihapus dari sprite dunia). Efek emosi potret (urat marah, keringat, air mata, kilau) adalah
+   sprite tumpuk terpisah dengan anggaran 3 warnanya sendiri (trik "wajah tumpuk" ala Mega Man).
+3. **Palet sendiri yang dibangkitkan rumus** (lib/palette.js, "NES+"): 12 vektor hue x 5 tingkat
+   kecerahan + 6 abu-abu, dari YIQ dengan kroma lembut di ujung (tidak oversaturasi; merah neon
+   memang tidak ada). SEMUA piksel dunia game dikunci ke palet ini tiap frame; warna UI juga.
+   Jangan memakai palet RGB orang lain.
+4. **Tanpa trik non-NES**: tanpa alpha/transparansi, tanpa rotasi/penskalaan sprite, tanpa gradasi,
+   tanpa filter CRT palsu (blur/aberasi). Fade = turun tingkat palet (4 langkah), alarm = tint
+   "colour emphasis" merah, ledakan/flash = kilat palet putih 1-3 frame, gerak per piksel utuh.
+5. **Layar tidak ramai dan sprite tampil besar**: jendela dunia 12 x 9 petak 16 px (sprite tokoh
+   16x24 = 80x120 px di layar), maksimal 3 tokoh dalam satu adegan, prop secukupnya.
+6. **Teks**: Bahasa Indonesia memakai fon 8x8 gaya NES (Press Start 2P, 32 px = 4x; turun ke 24 px
+   bila panjang). Jaga baris Indonesia ≤ 80 karakter agar tetap 32 px. EN/ES (Pixelify Sans) dan
+   中文 (Unifont 16 px x2) lebih kecil.
+
 ## Tata letak layar (1080x1920)
 HUD (EP, judul, QUEST, nyawa) y 70-182 · jendela game 960x720 y 200-920 (dunia 192x160 px
 diperbesar 5x, 16 px atas dinding terpotong) · kotak dialog y 940-1530 (potret 200 px, nama,
@@ -56,7 +79,7 @@ mulai langkah ini), `dur` (detik, menimpa durasi otomatis).
 
 | langkah | contoh | catatan |
 |---|---|---|
-| dialog | `{"say":"bima","emo":"kaget","emote":"!","id":"...","en":"...","es":"...","zh":"..."}` | id ≤ 150 kar (ideal ≤ 80), en/es ≤ 110, zh ≤ 40 aksara tanpa huruf Latin. Durasi otomatis 1 + len(id)/20 dtk |
+| dialog | `{"say":"bima","emo":"kaget","emote":"!","id":"...","en":"...","es":"...","zh":"..."}` | id ≤ 120 kar (ideal ≤ 80), en/es ≤ 110, zh ≤ 40 aksara tanpa huruf Latin. Durasi otomatis 1 + len(id)/20 dtk |
 | narasi | `{"narrate":true,"label":"★ SEMENTARA ITU","id":...}` | tanpa potret |
 | jalan | `{"move":"bima","to":[10.6,4.4],"run":true,"via":"xy|yx","face":"up"}` | jalur L (x dulu / y dulu) |
 | hadap | `{"face":"bima","dir":"left"}` | down/up/left/right |

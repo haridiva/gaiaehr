@@ -126,18 +126,27 @@ function applyOverlay(g, rows) {
   rows.forEach((r, y) => [...(r || '')].forEach((ch, x) => { if (ch !== '.' && ch !== ' ') put(g, x, y, ch); }));
 }
 
-export function colorsFor(c) {
-  const [S, s] = SKIN[c.skin] || SKIN.medium;
-  const H = c.hairColor || '#3a2b40';
-  const C = c.outfitColor || '#2fc2b0';
+// NES+ colour roles: every character sprite uses at most 5 colours (dark outline/eyes, skin,
+// white, main = outfit, sub = hair/hijab/helmet); portraits add one skin shade (6, the
+// main-character exception). Shades of the same hue are merged, as on the NES.
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
+export function colorsFor(c, mode = 'ow') {
+  const [S, sShade] = SKIN[c.skin] || SKIN.medium;
+  const D = '#2b1d3a', Wt = '#ffffff';
   const outfit = c.outfit || 'scrub';
-  const X = outfit === 'coat' ? (c.shirtColor || '#9be7ff') : outfit === 'scrub' ? S : outfit === 'gown' ? C : (c.collarColor || '#ffffff');
-  const P = c.pantsColor || (outfit === 'scrub' ? C : outfit === 'gown' ? S : outfit === 'coat' ? '#4a5a9a' : shade(C, 0.35));
-  const A = c.headColor || (c.hair === 'hijab' ? '#ff8fbf' : '#ffd84a');
+  const hairC = c.hairColor || '#3a2b40';
+  const hairDark = lum(hairC) < 0.3;
+  const main = outfit === 'coat' ? (c.shirtColor || '#9be7ff') : (c.outfitColor || '#2fc2b0');
+  const headwear = c.hair === 'hijab' ? (c.headColor || '#ff8fbf') : c.hat ? (c.hatColor || '#ffd84a') : null;
+  const sub = headwear || (hairDark ? D : hairC);
+  const H = c.hair === 'hijab' ? sub : hairDark ? D : (headwear ? D : hairC);
+  const C = outfit === 'coat' ? Wt : main;
+  const X = outfit === 'coat' ? main : outfit === 'scrub' ? S : outfit === 'gown' ? main : ((c.collarColor && c.collarColor.toLowerCase() === (headwear || '').toLowerCase()) ? sub : Wt);
+  const P = outfit === 'scrub' ? main : outfit === 'gown' ? S : D;
+  const s = mode === 'pt' ? sShade : S;
   return {
-    S, s, E: '#2b1d3a', M: shade(s, 0.25), H, h: shade(H, 0.3), C: outfit === 'coat' ? '#f6f7ff' : C,
-    c: outfit === 'coat' ? '#c9cde6' : shade(C, 0.25), X, P, B: c.shoeColor || '#4a3b52', A, a: shade(A, 0.25),
-    W: '#ffffff', R: '#e8413c', D: '#3a3550', G: '#8a8fa8', Q: '#bfeaff', Y: '#ffd84a',
+    S, s, E: D, M: mode === 'pt' ? sShade : S, H, h: H, C, c: C, X, P, B: c.shoeColor === '#ffffff' ? Wt : D,
+    A: sub, a: sub, W: Wt, R: D, D, G: D, Q: Wt, Y: sub, K: D,
   };
 }
 
@@ -159,8 +168,6 @@ export function overworld(c, dir = 'down', frame = 'idle') {
     if (ex.includes('mustache')) { put(g, 6, 9, 'H'); put(g, 7, 9, 'H'); put(g, 8, 9, 'H'); put(g, 9, 9, 'H'); }
     if (ex.includes('glasses')) { put(g, 4, 6, 'D'); put(g, 6, 6, 'D'); put(g, 9, 6, 'D'); put(g, 11, 6, 'D'); put(g, 7, 6, 'D'); put(g, 8, 6, 'D'); }
     if (ex.includes('mask')) { for (let y = 8; y <= 10; y++) for (let x = 4; x <= 11; x++) if (g[y][x] !== '.') put(g, x, y, 'Q'); }
-    if (ex.includes('stethoscope')) { [[5, 12], [5, 13], [6, 14], [9, 14], [10, 13], [10, 12]].forEach(([x, y]) => put(g, x, y, 'G')); put(g, 7, 15, 'D'); }
-    if (ex.includes('badge')) put(g, 10, 15, 'W');
   } else if (side) {
     if (ex.includes('mustache')) { put(g, 3, 9, 'H'); put(g, 4, 9, 'H'); }
     if (ex.includes('glasses')) { put(g, 3, 6, 'D'); put(g, 5, 6, 'D'); put(g, 6, 6, 'D'); }
@@ -170,12 +177,10 @@ export function overworld(c, dir = 'down', frame = 'idle') {
   applyOverlay(g, HAIR[style][view]);
   if (c.hat === 'helmet') { if (style !== 'hijab') applyOverlay(g, HAIR.short[view].slice(5)); applyOverlay(g, HELMET[view]); }
   if (c.hat === 'nursecap') applyOverlay(g, NURSECAP[view]);
-  const pal = colorsFor(c);
-  if (c.hat === 'helmet') { pal.A = c.hatColor || '#ffd84a'; pal.a = shade(pal.A, 0.25); }
-  if (c.hat === 'nursecap' && style !== 'hijab') { /* cap colours are W/R */ }
+  const pal = colorsFor(c, 'ow');
   let out = toRows(g);
   if (dir === 'right') out = mirror(out);
-  return sprite(key, out, pal);
+  return sprite(key, out, pal, { budget: 5 });
 }
 
 // ----------------------------------------------------------------- portraits (40x40)
@@ -275,11 +280,12 @@ export function portrait(c, emo = 'normal') {
   }
   if (c.hat === 'nursecap') { rect(g, 13, 0, 15, 5, 'W'); rect(g, 11, 4, 19, 2, 'W'); rect(g, 20, 1, 1, 3, 'R'); rect(g, 19, 2, 3, 1, 'R'); }
   // brows
-  const browC = hijab ? 'h' : 'h';
+  const browC = 'E';
   const brow = (cx, kind, left) => {
     const [o, i] = BROWS[kind] || BROWS.flat;
     const yo = 15 + o, yi = 15 + i;
-    if (left) line(g, cx - 2, yo, cx + 2, yi, browC); else line(g, cx - 2, yi, cx + 2, yo, browC);
+    if (left) { line(g, cx - 2, yo, cx + 2, yi, browC); line(g, cx - 2, yo - 1, cx + 2, yi - 1, browC); }
+    else { line(g, cx - 2, yi, cx + 2, yo, browC); line(g, cx - 2, yi - 1, cx + 2, yo - 1, browC); }
   };
   if (E.brows === 'mixed') { brow(14, 'flat', true); brow(26, 'high', false); }
   else { brow(14, E.brows, true); brow(26, E.brows, false); }
@@ -297,26 +303,29 @@ export function portrait(c, emo = 'normal') {
     line(g, 18, 18, 22, 18, 'D');
   }
   // nose + mouth
-  put(g, 20, 23, 's'); put(g, 21, 24, 's');
+  rect(g, 20, 23, 2, 2, 's');
   const m = MOUTH[E.mouth] || MOUTH.smile_small;
   if ((c.extras || []).includes('mustache')) { rect(g, 15, 25, 11, 2, 'H'); put(g, 14, 26, 'H'); put(g, 26, 26, 'H'); }
   stamp(g, 20 - Math.floor(m[0].length / 2), 26 + ((c.extras || []).includes('mustache') ? 1 : 0), m);
   if (E.blush) { const r = E.blush > 1 ? 2.6 : 1.8; ellipse(g, 11.5, 24, r, 1, 'M'); ellipse(g, 28.5, 24, r, 1, 'M'); }
   if ((c.extras || []).includes('mask')) for (let y = 23; y <= 30; y++) for (let x = 10; x <= 30; x++) if (g[y][x] === 'S' || g[y][x] === 's' || g[y][x] === 'K' || g[y][x] === 'R' || g[y][x] === 'W' || g[y][x] === 'M') put(g, x, y, 'Q');
   if ((c.extras || []).includes('stethoscope')) { line(g, 14, 33, 16, 38, 'G'); line(g, 26, 33, 24, 38, 'G'); put(g, 20, 39, 'D'); line(g, 16, 38, 19, 39, 'G'); }
-  if ((c.extras || []).includes('badge')) rect(g, 26, 35, 3, 2, 'W');
-  // fx
-  for (const f of E.fx || []) {
-    if (f === 'vein') stamp(g, 29, 5, ['.R.R.', 'RR.RR', '.....', 'RR.RR', '.R.R.']);
-    if (f === 'sweat') stamp(g, 32, 9, ['..Q..', '.QQQ.', 'QQWQQ', 'QQQQQ', '.QQQ.']);
-    if (f === 'sweat2') stamp(g, 4, 11, ['.Q.', 'QQQ', 'QWQ', '.Q.']);
-    if (f === 'tear') { rect(g, 12, 22, 2, 6, 'Q'); put(g, 12, 28, 'Q'); }
-    if (f === 'tears_joy') { stamp(g, 8, 18, ['.Q', 'QQ', 'Q.']); stamp(g, 31, 18, ['Q.', 'QQ', '.Q']); }
-    if (f === 'gloom') for (let x = 12; x <= 28; x += 3) line(g, x, hijab ? 13 : 9, x, hijab ? 15 : 13, 'v');
-    if (f === 'shock') { line(g, 2, 4, 5, 7, 'Y'); line(g, 1, 10, 4, 11, 'Y'); line(g, 37, 4, 34, 7, 'Y'); line(g, 38, 10, 35, 11, 'Y'); }
-    if (f === 'sparkle') stamp(g, 33, 2, ['..Y..', '..Y..', 'YYWYY', '..Y..', '..Y..']);
-  }
-  const hatA = c.hat === 'helmet' ? { A: c.hatColor || '#ffd84a', a: shade(c.hatColor || '#ffd84a', 0.25) } : {};
-  const pal = { ...colorsFor(c), ...hatA, K: '#2b1d3a', v: '#6e4cc0', M: '#f28a9a', Q: '#9fe0ff' };
-  return sprite(key, toRows(g), pal);
+  return sprite(key, toRows(g), colorsFor(c, 'pt'), { budget: 6 });
+}
+
+// Emotion effects are separate small sprites layered over the portrait (the Mega Man
+// "face sprite" trick), each within its own 3-colour budget. Coordinates in portrait pixels.
+const FX = {
+  vein: { x: 29, y: 4, rows: ['.RR.RR.', 'RRR.RRR', '.......', 'RRR.RRR', '.RR.RR.'], pal: { R: '#e8413c' } },
+  sweat: { x: 32, y: 8, rows: ['..Q..', '.QQQ.', 'QQWQQ', 'QQQQQ', '.QQQ.'], pal: { Q: '#7cc4ee', W: '#ffffff' } },
+  sweat2: { x: 3, y: 11, rows: ['.Q.', 'QQQ', 'QWQ', 'QQQ'], pal: { Q: '#7cc4ee', W: '#ffffff' } },
+  tear: { x: 11, y: 22, rows: ['QQ', 'QQ', 'QQ', 'QQ', 'QQ', 'QQ', 'QQ'], pal: { Q: '#7cc4ee' } },
+  tears_joy: { x: 7, y: 18, rows: ['.QQ......................QQ.', 'QQ........................QQ', 'Q..........................Q'], pal: { Q: '#7cc4ee' } },
+  gloom: { x: 12, y: 8, rows: ['V..V..V..V..V..V', 'V..V..V..V..V..V', 'V..V..V..V..V..V', 'V..V..V..V..V..V'], pal: { V: '#6e4cc0' } },
+  shock: { x: 1, y: 3, rows: ['YY................................YY', '.YY..............................YY.', '..YY............................YY..', '......................................', 'YYY..............................YYY'], pal: { Y: '#ffd84a' } },
+  sparkle: { x: 32, y: 1, rows: ['..YY..', '..YY..', 'YYWWYY', 'YYWWYY', '..YY..', '..YY..'], pal: { Y: '#ffd84a', W: '#ffffff' } },
+};
+export function portraitFx(emo) {
+  const E = EMO[emo] || EMO.normal;
+  return (E.fx || []).filter((f) => FX[f]).map((f) => ({ x: FX[f].x, y: FX[f].y, cv: sprite(`fx:${f}`, FX[f].rows, FX[f].pal, { budget: 3 }) }));
 }

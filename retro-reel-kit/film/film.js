@@ -2,7 +2,8 @@
 // Everything comes from timeline.json (written by tools/plan.py from spec.json).
 import * as M from './lib/motion.js';
 import { blit, sprite, PAL } from './lib/pixel.js';
-import { overworld, portrait } from './lib/chars.js';
+import { overworld, portrait, portraitFx } from './lib/chars.js';
+import { snap, quantizeCanvas, NESPLUS, WHITE_IDX } from './lib/palette.js';
 import { drawRoom, propList, drawProp, TW, WORLD_W, WORLD_H } from './lib/rooms.js';
 import { propSprite } from './lib/props.js';
 
@@ -20,10 +21,11 @@ const F = {
   body: (s, w = 600) => `${w} ${s}px PixelBody`,
   cjk: (s) => `${s}px PixelCJK`,
 };
-const COL = {
-  winTop: '#6a98ff', winBot: '#3f66e6', border: '#ffffff', edge: '#1d2470', text: '#ffffff', shadow: '#1d2a6b',
+const COL0 = {
+  winTop: '#5098ed', winBot: '#5098ed', border: '#ffffff', edge: '#1d2470', text: '#ffffff', shadow: '#1d2a6b',
   en: '#fff2a8', es: '#b8f7cf', zh: '#ffd0ea', gold: '#ffd84a', red: '#ff5a5a',
 };
+const COL = Object.fromEntries(Object.entries(COL0).map(([k, v]) => [k, snap(v)]));
 
 // ------------------------------------------------------------------ helpers
 function px(ctx) { ctx.imageSmoothingEnabled = false; }
@@ -35,13 +37,8 @@ function win(ctx, x, y, w, h, opts = {}) {
   ctx.fillRect(x + r / 2, y + r / 2, w - r, h - r);
   ctx.fillStyle = opts.border || COL.border;
   ctx.fillRect(x + 4 + r / 2, y + 4, w - 8 - r, h - 8); ctx.fillRect(x + 4, y + 4 + r / 2, w - 8, h - 8 - r);
-  const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, opts.top || COL.winTop); g.addColorStop(1, opts.bot || COL.winBot);
-  ctx.fillStyle = g;
+  ctx.fillStyle = snap(opts.top || COL.winTop);
   ctx.fillRect(x + 10 + r / 2, y + 10, w - 20 - r, h - 20); ctx.fillRect(x + 10, y + 10 + r / 2, w - 20, h - 20 - r);
-  // subtle scanline sheen
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let yy = y + 12; yy < y + h - 12; yy += 6) ctx.fillRect(x + 12, yy, w - 24, 2);
 }
 function shadowText(ctx, s, x, y, font, color, align = 'left', sh = 3) {
   ctx.font = font; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
@@ -79,25 +76,29 @@ function typed(lines, n) {
 const chars = (s) => [...(s || '')].length;
 
 // ------------------------------------------------------------------ background
+const bgCv = document.createElement('canvas'); bgCv.width = 216; bgCv.height = 384;
+const bgx = bgCv.getContext('2d');
 function background(ctx, t, mood) {
   const pal = {
-    panic: ['#ffd9c7', '#ffc2aa'], sad: ['#dfe3ff', '#cdd3ff'], calm: ['#d9f7ea', '#c4efdc'],
-    victory: ['#fff1b8', '#ffe48a'], ending: ['#ffe3f0', '#ffd0e6'],
-  }[mood] || ['#fff0d6', '#ffe2b8'];
-  ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = pal[1];
-  const off = (t * 40) % 80;
-  ctx.save(); ctx.beginPath();
-  for (let k = -30; k < 30; k++) { const x0 = k * 80 + off; ctx.moveTo(x0, 0); ctx.lineTo(x0 + 40, 0); ctx.lineTo(x0 + 40 - H, H); ctx.lineTo(x0 - H, H); }
-  ctx.fill(); ctx.restore();
-  // pixel sparkles
-  for (let i = 0; i < 26; i++) {
-    const x = hash01(i, 3) * W, y = ((hash01(i, 5) * H + t * (20 + 30 * hash01(i, 7))) % H);
-    const tw = 0.5 + 0.5 * Math.sin(t * 3 + i);
-    ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.5 * tw})`;
-    const s = 6;
-    ctx.fillRect(x, y - s, s, s * 3); ctx.fillRect(x - s, y, s * 3, s);
+    panic: ['#ffd9c7', '#ffbca0'], sad: ['#dfe3ff', '#c4ccff'], calm: ['#d9f7ea', '#bdeed8'],
+    victory: ['#fff1b8', '#ffe48a'], ending: ['#ffe3f0', '#ffc8e2'],
+  }[mood] || ['#fff0d6', '#ffdcae'];
+  const A = snap(pal[0]), B = snap(pal[1]);
+  bgx.fillStyle = A; bgx.fillRect(0, 0, 216, 384);
+  // 16x16 checker tiles scrolling one pixel at a time (whole pixels only)
+  // a quiet solid backdrop with a slow tiled border band at the very bottom (NES-style, uncluttered)
+  const off = Math.floor(t * 8) % 16;
+  bgx.fillStyle = B;
+  for (let x = -16; x < 216 + 16; x += 16) { bgx.fillRect(x + off, 372, 8, 12); bgx.fillRect(x + off + 8, 0, 8, 8); }
+  // twinkling 3x3 plus-shaped stars (blink on/off, no transparency)
+  bgx.fillStyle = '#ffffff';
+  for (let i = 0; i < 18; i++) {
+    if (Math.floor(t * 2 + i * 0.37) % 3 === 0) continue;
+    const x = Math.floor(hash01(i, 3) * 210), y = Math.floor((hash01(i, 5) * 384 + t * 8 * (1 + (i % 3))) % 384);
+    bgx.fillRect(x, y - 1, 1, 3); bgx.fillRect(x - 1, y, 3, 1);
   }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bgCv, 0, 0, W, H);
 }
 
 // ------------------------------------------------------------------ world state
@@ -181,9 +182,8 @@ const EMOTE = {
 function drawEmote(ctx, e, x, y, age) {
   const rows = EMOTE[e]; if (!rows) return;
   const s = sprite(`emote:${e}`, rows);
-  const k = M.spring(age, { stiffness: 380, damping: 14 });
-  const bob = Math.round(Math.sin(age * 8) * 1);
-  blit(ctx, s, x - s.width / 2 + 1, y - s.height * k + bob - 2, { alpha: clamp(k * 1.5) });
+  const hop = age < 0.1 ? 3 : age < 0.2 ? -1 : 0;   // appear, hop, settle (whole pixels)
+  blit(ctx, s, Math.round(x - s.width / 2 + 1), Math.round(y - s.height + hop - 2));
 }
 
 // ------------------------------------------------------------------ effects (world px)
@@ -193,8 +193,6 @@ function drawFx(ctx, f, ws, t) {
   const [cx, cy] = resolveAt(f.at, ws);
   const n = f.size || 1;
   if (f.fx === 'fire') {
-    const g = 0.6 + 0.4 * Math.sin(t * 13);
-    ctx.fillStyle = `rgba(255,170,60,${0.18 * g})`; ctx.beginPath(); ctx.arc(cx, cy, 16 * n, 0, M.TAU); ctx.fill();
     for (let i = 0; i < 22 * n; i++) {
       const per = 0.5 + 0.4 * R(i, 1), ph = (t / per + R(i, 2)) % 1;
       const x = cx + (R(i, 3) - 0.5) * 14 * n + Math.sin(t * 9 + i) * 1.5;
@@ -203,9 +201,9 @@ function drawFx(ctx, f, ws, t) {
       ctx.fillStyle = ph < 0.25 ? '#fff3a0' : ph < 0.55 ? '#ffb42a' : ph < 0.8 ? '#f2552c' : '#a8282a';
       ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
     }
-    for (let i = 0; i < 5; i++) { const ph = (t * 0.6 + R(i, 9)) % 1; ctx.fillStyle = `rgba(120,110,130,${0.5 * (1 - ph)})`; const s = 3 + ph * 6; ctx.fillRect(cx + (R(i, 8) - 0.5) * 10 + ph * 6, cy - 14 * n - ph * 26, s, s); }
+    for (let i = 0; i < 5; i++) { const ph = (t * 0.6 + R(i, 9)) % 1; if (ph > 0.6) continue; ctx.fillStyle = ph < 0.3 ? '#b8b2c6' : '#8e88a0'; const s = 2 * Math.round(1 + ph * 2); ctx.fillRect(cx + (R(i, 8) - 0.5) * 10 + ph * 6, cy - 14 * n - ph * 26, s, s); }
   } else if (f.fx === 'smoke') {
-    for (let i = 0; i < 10 * n; i++) { const ph = (t * 0.5 + R(i, 4)) % 1; ctx.fillStyle = `rgba(110,100,125,${0.55 * (1 - ph)})`; const s = 3 + ph * 8; ctx.fillRect(cx + (R(i, 5) - 0.5) * 14 + ph * 8 * Math.sin(i), cy - ph * 40, s, s); }
+    for (let i = 0; i < 10 * n; i++) { const ph = (t * 0.5 + R(i, 4)) % 1; if (ph > 0.65) continue; ctx.fillStyle = ph < 0.35 ? '#b8b2c6' : '#8e88a0'; const s = 2 * Math.round(1 + ph * 2); ctx.fillRect(cx + (R(i, 5) - 0.5) * 14 + ph * 8 * Math.sin(i), cy - ph * 40, s, s); }
   } else if (f.fx === 'spark' || f.fx === 'electric') {
     const per = 0.35;
     for (let i = 0; i < 12; i++) {
@@ -230,7 +228,7 @@ function drawFx(ctx, f, ws, t) {
     }
     if (kind !== 'water') { // cloud at target, growing with time
       const k = clamp(age / 1.2);
-      for (let i = 0; i < 30; i++) { const a = R(i, 14) * M.TAU, r = R(i, 15) * 20 * k * (kind === 'powder' ? 1.6 : 1); const s = 4 + Math.round(R(i, 16) * 6); ctx.fillStyle = `rgba(255,255,255,${0.75})`; ctx.fillRect(Math.round(tx + Math.cos(a) * r + Math.sin(t * 2 + i) * 2), Math.round(ty + Math.sin(a) * r * 0.7), s, s); }
+      for (let i = 0; i < 30; i++) { const a = R(i, 14) * M.TAU, r = R(i, 15) * 20 * k * (kind === 'powder' ? 1.6 : 1); const s = 4 + Math.round(R(i, 16) * 6); ctx.fillStyle = i % 4 ? '#ffffff' : '#d7f1ff'; ctx.fillRect(Math.round(tx + Math.cos(a) * r + Math.sin(t * 2 + i) * 2), Math.round(ty + Math.sin(a) * r * 0.7), s, s); }
     } else { // splash at target
       for (let i = 0; i < 10; i++) { const ph = (t * 3 + R(i, 17)) % 1; const a = -Math.PI * R(i, 18); ctx.fillStyle = '#bfeaff'; ctx.fillRect(tx + Math.cos(a) * ph * 12, ty + Math.sin(a) * ph * 12 + ph * ph * 10, 2, 2); }
     }
@@ -240,15 +238,13 @@ function drawFx(ctx, f, ws, t) {
   } else if (f.fx === 'explosion') {
     if (age > 1.0) return;
     const k = E.outCubic(clamp(age / 0.6));
-    ctx.fillStyle = `rgba(255,255,255,${clamp(1 - age * 4)})`; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     for (let i = 0; i < 26; i++) { const a = R(i, 21) * M.TAU, r = k * (18 + R(i, 22) * 30); ctx.fillStyle = ['#fff3a0', '#ffb42a', '#f2552c', '#6e6680'][i % 4]; const s = Math.max(1, Math.round(6 * (1 - age))); ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * 0.8), s, s); }
   } else if (f.fx === 'alarm') {
-    const p = 0.5 + 0.5 * Math.sin(t * 9);
-    ctx.fillStyle = `rgba(255,40,60,${0.16 * p})`; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    /* alarm = NES colour-emphasis tint, applied in drawWorld */
   } else if (f.fx === 'stink') {
-    for (let i = 0; i < 6; i++) { const ph = (t * 0.7 + R(i, 23)) % 1; ctx.fillStyle = `rgba(120,190,60,${0.8 * (1 - ph)})`; const x0 = cx + (i - 3) * 6; for (let k = 0; k < 6; k++) ctx.fillRect(Math.round(x0 + Math.sin(ph * 8 + k) * 2), Math.round(cy - ph * 30 - k * 2), 2, 2); }
+    for (let i = 0; i < 6; i++) { const ph = (t * 0.7 + R(i, 23)) % 1; if (ph > 0.7) continue; ctx.fillStyle = '#7fbf3a'; const x0 = cx + (i - 3) * 6; for (let k = 0; k < 6; k++) ctx.fillRect(Math.round(x0 + Math.sin(ph * 8 + k) * 2), Math.round(cy - ph * 30 - k * 2), 2, 2); }
   } else if (f.fx === 'bubbles') {
-    for (let i = 0; i < 12; i++) { const ph = (t * 0.8 + R(i, 24)) % 1; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1; ctx.strokeRect(Math.round(cx + (R(i, 25) - 0.5) * 60), Math.round(cy + 6 - ph * 14), 2, 2); }
+    for (let i = 0; i < 12; i++) { const ph = (t * 0.8 + R(i, 24)) % 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.strokeRect(Math.round(cx + (R(i, 25) - 0.5) * 60), Math.round(cy + 6 - ph * 14), 2, 2); }
   } else if (f.fx === 'sparkle') {
     for (let i = 0; i < 8; i++) { const ph = (t * 1.5 + R(i, 26)) % 1; const s = Math.round(Math.sin(ph * Math.PI) * 3); if (s <= 0) continue; const x = cx + (R(i, 27) - 0.5) * 36, y = cy + (R(i, 28) - 0.5) * 30; ctx.fillStyle = '#fff36a'; ctx.fillRect(x - s, y, 2 * s + 1, 1); ctx.fillRect(x, y - s, 1, 2 * s + 1); }
   } else if (f.fx === 'fishing') {
@@ -256,13 +252,13 @@ function drawFx(ctx, f, ws, t) {
     const [tx, ty] = resolveAt(f.to, ws);
     const hx = src.x * TW + 8 + (src.dir === 'left' ? -12 : src.dir === 'right' ? 12 : 2), hy = src.y * TW - 6;
     ctx.strokeStyle = '#7a5030'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(src.x * TW + 8, src.y * TW + 6); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + tx) / 2, Math.min(hy, ty) - 10, tx, ty); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + tx) / 2, Math.min(hy, ty) - 10, tx, ty); ctx.stroke();
     const bob = Math.round(Math.sin(t * 5) * 1.2);
     ctx.fillStyle = '#e8413c'; ctx.fillRect(tx - 1, ty - 2 + bob, 3, 2); ctx.fillStyle = '#fff'; ctx.fillRect(tx - 1, ty + bob, 3, 1);
   } else if (f.fx === 'puddle') {
-    ctx.fillStyle = 'rgba(74,160,245,0.55)'; ctx.beginPath(); ctx.ellipse(cx, cy + 6, 16 * n, 5 * n, 0, 0, M.TAU); ctx.fill();
+    ctx.fillStyle = '#7cc4ee'; ctx.fillRect(Math.round(cx - 14 * n), Math.round(cy + 4), Math.round(28 * n), 4); ctx.fillRect(Math.round(cx - 10 * n), Math.round(cy + 2), Math.round(20 * n), 8);
   } else if (f.fx === 'dark') {
-    ctx.fillStyle = 'rgba(30,20,60,0.35)'; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    /* dark = one palette level down, applied in drawWorld */
   }
 }
 
@@ -284,7 +280,6 @@ function drawWorld(sc, t) {
       const s = overworld(charOf(a.id), a.dir, walk);
       const bob = a.moving && walk === 'walk1' ? -1 : 0;
       // shadow
-      wctx.fillStyle = 'rgba(43,29,58,0.22)'; wctx.fillRect(Math.round(a.x * TW) + 3, Math.round(a.y * TW) + 15, 10, 2);
       blit(wctx, s, a.x * TW, a.y * TW - 8 + bob);
       if (a.hold) {
         const is = propSprite(a.hold, TL.props_custom);
@@ -303,6 +298,18 @@ function drawWorld(sc, t) {
       const a = ws.actors[who]; drawEmote(wctx, e, a.x * TW + 8, a.y * TW - 10, t - st.t0);
     }
   }
+  // NES+ look: lock every world pixel to the palette; alarms use colour emphasis, explosions
+  // and "flash" steps use whole-palette flashes, fades step the palette down level by level.
+  const alarm = ws.fx.some((f) => f.fx === 'alarm') && Math.floor(t * 1.5) % 2 === 0;   // ≤ 1.5 flashes/s (photosensitivity)
+  const dark = ws.fx.some((f) => f.fx === 'dark');
+  const boom = ws.fx.find((f) => f.fx === 'explosion' && t - f.since < 0.1);
+  const flashStep = sc.steps.find((st) => st.flash && t >= st.t0 && t - st.t0 < 0.1);
+  let fade = dark ? 1 : 0;
+  const age = t - sc.t0;
+  if ((sc.trans === 'fade' || sc.trans === 'iris') && age < sc.transT) fade = Math.max(fade, 4 - Math.floor((age / sc.transT) * 5));
+  const nextSc = TL.scenes[TL.scenes.indexOf(sc) + 1];
+  if (nextSc && (nextSc.trans === 'fade' || nextSc.trans === 'iris') && sc.t1 - t < 0.4) fade = Math.max(fade, Math.min(4, 1 + Math.floor((0.4 - (sc.t1 - t)) / 0.1)));
+  quantizeCanvas(wctx, WORLD_W, WORLD_H, { fade, emphasis: alarm ? 'red' : null, flash: (boom || flashStep) ? WHITE_IDX : null });
   const cur = sc.steps.filter((s) => s.k === 'say' && s.t0 <= t && t < s.t1).pop();
   if (cur && ws.actors[cur.who] && !cur.emote) {
     const a = ws.actors[cur.who]; const b = Math.round(Math.sin(t * 6) * 1.5);
@@ -319,27 +326,28 @@ function fitLines(ctx, text, fontFn, maxW, maxLines, big, small) {
 
 function drawBanner(ctx, st, t) {
   const age = t - st.t0, left = st.t1 - t;
-  const k = M.spring(age, { stiffness: 260, damping: 12 });
-  const out = clamp(1 - left / 0.25);
+  const k = Math.min(1, Math.ceil(age / 0.04) / 4);   // band opens in 4 steps
+  const out = left < 0.12 ? 1 : 0;
   const style = st.style || 'info';
   const cx = GW.x + GW.w / 2, cy = GW.y + GW.h * (st.pos === 'top' ? 0.3 : 0.48);
   ctx.save();
-  if (style === 'gameover') { ctx.fillStyle = `rgba(20,10,30,${0.55 * clamp(age * 3)})`; ctx.fillRect(GW.x + 12, GW.y + 12, GW.w - 24, GW.h - 24); }
+  if (style === 'gameover' && age > 0.15) { ctx.fillStyle = snap('#2b1d3a'); for (let yy = GW.y; yy < GW.y + GW.h; yy += 10) ctx.fillRect(GW.x, yy, GW.w, 5); }
   const bandH = 300;
-  const bandCol = { hook: '#ff5a3c', gameover: '#2b1d3a', clear: '#ffb400', info: '#3f66e6', chapter: '#7a5cd6', wrong: '#e8413c', right: '#2fb36a' }[style] || '#3f66e6';
-  ctx.globalAlpha = 1 - out;
+  const bandCol = snap({ hook: '#ff5a3c', gameover: '#2b1d3a', clear: '#ffb400', info: '#3f66e6', chapter: '#7a5cd6', wrong: '#e8413c', right: '#2fb36a' }[style] || '#3f66e6');
+  if (out) { ctx.restore(); return; }
   ctx.translate(cx, cy);
-  if (style === 'hook' || style === 'wrong') { const s = Math.max(0, 1 - age * 1.5) * 14; ctx.translate(Math.sin(t * 70) * s, Math.cos(t * 55) * s); }
-  ctx.scale(1, k);
+  if (style === 'hook' || style === 'wrong') { const s = Math.max(0, 1 - age * 1.5) * 3; ctx.translate(5 * Math.round(Math.sin(t * 70) * s), 5 * Math.round(Math.cos(t * 55) * s)); }
+  ctx.beginPath(); ctx.rect(-GW.w / 2, -150 * k - 8, GW.w, 300 * k + 16); ctx.clip();
   // burst
   if (style === 'hook' || style === 'clear') {
-    ctx.save(); ctx.rotate(t * 0.8);
-    for (let i = 0; i < 16; i++) { ctx.rotate(M.TAU / 16); ctx.fillStyle = i % 2 ? 'rgba(255,240,120,0.65)' : 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(560, -60); ctx.lineTo(560, 60); ctx.fill(); }
-    ctx.restore();
+    // blocky speed lines (solid palette colours, step every 1/15 s)
+    const ph = Math.floor(t * 15) % 2;
+    ctx.fillStyle = snap(ph ? '#fff36a' : '#ffffff');
+    for (let i = 0; i < 12; i++) { const yy = -340 + i * 60 + (ph ? 30 : 0); ctx.fillRect(-GW.w / 2, yy, GW.w, 10); }
   }
   ctx.fillStyle = '#2b1d3a'; ctx.fillRect(-GW.w / 2 + 6, -bandH / 2 - 6, GW.w - 12, bandH + 12);
   ctx.fillStyle = bandCol; ctx.fillRect(-GW.w / 2 + 12, -bandH / 2, GW.w - 24, bandH);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-GW.w / 2 + 12, -bandH / 2, GW.w - 24, 10);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-GW.w / 2 + 12, -bandH / 2 + 10, GW.w - 24, 5); ctx.fillRect(-GW.w / 2 + 12, bandH / 2 - 15, GW.w - 24, 5);
   const main = fitLines(ctx, st.id, F.title, GW.w - 110, 2, 58, 30);
   const tc = { gameover: COL.red, clear: '#ffffff', hook: '#fff36a' }[style] || '#ffffff';
   const lh = main.size * 1.25;
@@ -357,12 +365,12 @@ function drawBanner(ctx, st, t) {
 
 function drawMenu(ctx, st, t) {
   const age = t - st.t0, left = st.t1 - t;
-  const k = E.outBack(clamp(age / 0.25)) * (1 - clamp(1 - left / 0.2));
-  if (k <= 0) return;
+  if (left < 0.1) return;
+  const k = Math.min(1, Math.ceil(age / 0.05) / 3);
   const opts = st.options;
   const rowH = 92, w = 640, h = 60 + opts.length * rowH;
   const x = GW.x + GW.w - w - 24, y = GW.y + GW.h - h - 24;
-  ctx.save(); ctx.translate(x + w, y + h); ctx.scale(k, k); ctx.translate(-(x + w), -(y + h));
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 4, y + h - h * k - 4, w + 8, h * k + 8); ctx.clip();
   win(ctx, x, y, w, h);
   let idx = 0; for (const [ct, i] of st.cursor) if (t >= ct) idx = i;
   const sel = t >= st.selT;
@@ -370,7 +378,7 @@ function drawMenu(ctx, st, t) {
     const oy = y + 40 + i * rowH;
     const on = i === idx;
     const blink = sel && on && Math.floor((t - st.selT) * 12) % 2 === 0;
-    if (on) { ctx.fillStyle = blink ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.16)'; ctx.fillRect(x + 20, oy - 6, w - 40, rowH - 6); }
+    if (on && blink) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 20, oy - 6, w - 40, 5); ctx.fillRect(x + 20, oy + rowH - 17, w - 40, 5); }
     const f = fitLines(ctx, o.id, (s) => F.body(s, 700), w - 130, 1, 42, 30);
     shadowText(ctx, f.lines[0], x + 92, oy + 40, F.body(f.size, 700), on ? COL.gold : '#ffffff', 'left', 3);
     const sub = [o.en, o.es].filter(Boolean).join(' · ');
@@ -388,11 +396,12 @@ function drawMenu(ctx, st, t) {
 
 function drawTips(ctx, st, t) {
   const age = t - st.t0, left = st.t1 - t;
-  const k = clamp(age / 0.3) * (1 - clamp(1 - left / 0.25));
-  if (k <= 0) return;
+  if (left < 0.1) return;
+  const k = 1;
   const x = GW.x + 20, y = GW.y + 20, w = GW.w - 40, h = GW.h - 40;
-  ctx.save(); ctx.globalAlpha = k;
-  win(ctx, x, y, w, h, { top: '#5fb8ff', bot: '#3f7ae6' });
+  ctx.save();
+  if (age < 0.15) { ctx.beginPath(); ctx.rect(x, y, w, h * Math.ceil(age / 0.05) / 3); ctx.clip(); }
+  win(ctx, x, y, w, h, { top: '#4f8fe8' });
   // title
   const T = st.title || {};
   ctx.fillStyle = '#ffd84a'; ctx.fillRect(x + 24, y + 24, w - 48, 74);
@@ -413,12 +422,11 @@ function drawTips(ctx, st, t) {
   items.forEach((it, i) => {
     const ti = st.itemT[i];
     if (t < ti) { cy += lay[i].hh; return; }
-    const a = clamp((t - ti) / 0.25);
     const newest = i === items.length - 1 || t < st.itemT[i + 1];
-    ctx.save(); ctx.globalAlpha = k * a; ctx.translate((1 - E.outCubic(a)) * 60, 0);
-    if (newest) { ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x + 28, cy - 6, w - 56, lay[i].hh - 8); }
+    ctx.save();
+    if (newest) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 28, cy - 6, 6, lay[i].hh - 8); }
     ctx.fillStyle = '#2b1d3a'; ctx.fillRect(x + 36, cy + 2, 60, 60);
-    ctx.fillStyle = it.bad ? '#ff5a5a' : '#2fd08a'; ctx.fillRect(x + 40, cy + 6, 52, 52);
+    ctx.fillStyle = snap(it.bad ? '#ff5a5a' : '#2fd08a'); ctx.fillRect(x + 40, cy + 6, 52, 52);
     ctx.font = F.title(26); ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.fillText(it.icon || String(i + 1), x + 66, cy + 45);
     let yy = cy + big * 0.95;
     lay[i].L.forEach((l) => { shadowText(ctx, l, x + 116, yy, F.body(big, 700), newest ? '#ffffff' : '#e3e8ff', 'left', 3); yy += big * 1.15; });
@@ -453,20 +461,21 @@ function drawDialog(ctx, sc, t) {
   let tx = DLG.x + 290;
   if (!narr) {
     const c = charOf(st.who);
-    const pk = M.spring(t - st.t0, { stiffness: 320, damping: 15 });
+    const age = t - st.t0;
     const px0 = DLG.x + 36, py0 = DLG.y + 32, ps = 200;
-    const shakeE = ['kaget', 'takut', 'panik', 'marah'].includes(st.emo) ? Math.max(0, 1 - (t - st.t0) * 1.4) * 6 : 0;
+    const shakeE = ['kaget', 'takut', 'panik', 'marah'].includes(st.emo) && age < 0.6 ? (Math.floor(t * 30) % 2 ? 5 : -5) : 0;
+    const hop = age < 0.07 ? -10 : age < 0.14 ? 5 : 0;
     ctx.save();
-    ctx.translate(px0 + ps / 2 + Math.sin(t * 60) * shakeE, py0 + ps / 2);
-    ctx.scale(0.85 + 0.15 * pk, 0.85 + 0.15 * pk);
+    ctx.translate(px0 + ps / 2 + shakeE, py0 + ps / 2 + hop);
     ctx.fillStyle = '#2b1d3a'; ctx.fillRect(-ps / 2 - 8, -ps / 2 - 8, ps + 16, ps + 16);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(-ps / 2 - 4, -ps / 2 - 4, ps + 8, ps + 8);
     const bg = ({ marah: '#ffb0a0', sedih: '#b8d2ff', takut: '#d6c2ff', kaget: '#fff39a', panik: '#ffc890', bangga: '#ffeaa0' })[st.emo] || c.bg || '#e0e8ff';
-    ctx.fillStyle = bg; ctx.fillRect(-ps / 2, -ps / 2, ps, ps);
-    if (['kaget', 'panik', 'bangga'].includes(st.emo)) { ctx.save(); ctx.beginPath(); ctx.rect(-ps / 2, -ps / 2, ps, ps); ctx.clip(); ctx.rotate(t); for (let i = 0; i < 12; i++) { ctx.rotate(M.TAU / 12); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(200, -26); ctx.lineTo(200, 26); ctx.fill(); } ctx.restore(); }
+    ctx.fillStyle = snap(bg); ctx.fillRect(-ps / 2, -ps / 2, ps, ps);
+    if (['kaget', 'panik', 'bangga'].includes(st.emo)) { ctx.fillStyle = '#ffffff'; const o = (Math.floor(t * 10) % 2) * 20; for (let yy = -ps / 2 + o; yy < ps / 2; yy += 40) ctx.fillRect(-ps / 2, yy, ps, 10); }
     const pc = portrait(c, st.emo);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(pc, 1, 1, 40, 40, -ps / 2, -ps / 2, ps, ps);
+    for (const f of portraitFx(st.emo)) ctx.drawImage(f.cv, -ps / 2 + (f.x - 1) * 5, -ps / 2 + (f.y - 1) * 5, f.cv.width * 5, f.cv.height * 5);
     ctx.restore();
     // name + emotion tag
     const nf = fitLines(ctx, c.name.toUpperCase(), F.title, 230, 1, 20, 12);
@@ -485,13 +494,13 @@ function drawDialog(ctx, sc, t) {
   // Indonesian (main), typed
   const maxW = TEXT_R - tx;
   const top = DLG.y + (narr ? 86 : 40);
-  const idF = fitLines(ctx, st.id, (s) => F.body(s, 600), maxW, narr ? 3 : 5, 46, 34);
+  const idF = fitLines(ctx, st.id, (s) => F.title(s), maxW, narr ? 3 : 5, 32, 24);
   const n = Math.ceil(frac * chars(st.id));
-  const lh = idF.size * 1.18;
-  typed(idF.lines, n).forEach((l, i) => shadowText(ctx, l, tx, top + idF.size + i * lh, F.body(idF.size, 600), '#ffffff', 'left', 3));
+  const lh = idF.size * 1.5;
+  typed(idF.lines, n).forEach((l, i) => shadowText(ctx, l, tx, top + idF.size + 6 + i * lh, F.title(idF.size), '#ffffff', 'left', 4));
   // separator + translations, typed at the same pace
   const sepY = DLG.y + 296;
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillStyle = '#ffffff';
   for (let x = DLG.x + 40; x < DLG.x + DLG.w - 40; x += 16) ctx.fillRect(x, sepY, 8, 3);
   let y = sepY + 14;
   const tags = { en: 'EN', es: 'ES', zh: '中' };
@@ -500,7 +509,7 @@ function drawDialog(ctx, sc, t) {
     const f = lang === 'zh' ? F.cjk(30) : F.body(28, 500);
     const L = wrap(ctx, s, f, TEXT_R - (DLG.x + 110)).slice(0, 2);
     const nn = Math.ceil(frac * chars(s));
-    ctx.fillStyle = 'rgba(29,42,107,0.6)'; ctx.fillRect(DLG.x + 40, y + 6, 54, 30);
+    ctx.fillStyle = COL.edge; ctx.fillRect(DLG.x + 40, y + 6, 54, 30);
     ctx.font = lang === 'zh' ? F.cjk(26) : F.title(14); ctx.textAlign = 'center'; ctx.fillStyle = COL[lang]; ctx.fillText(tags[lang], DLG.x + 67, y + (lang === 'zh' ? 31 : 28));
     typed(L, nn).forEach((l, i) => shadowText(ctx, l, DLG.x + 110, y + 30 + i * 36, f, COL[lang], 'left', 2));
     y += L.length * 36 + 12;
@@ -538,15 +547,9 @@ function drawGame(ctx, sc, t) {
   const age = t - sc.t0;
   if (sc.trans === 'rewind' && age < sc.transT) {
     const p = age / sc.transT;
-    ctx.fillStyle = `rgba(40,30,90,${0.55 * (1 - p)})`; ctx.fillRect(GW.x, GW.y, GW.w, GW.h);
-    for (let i = 0; i < 9; i++) { const yy = GW.y + ((hash01(i + Math.floor(t * 20), 31) * GW.h) | 0); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(GW.x, yy, GW.w, 4 + (i % 3) * 3); }
+    for (let i = 0; i < 7; i++) { const yy = GW.y + 5 * Math.floor(hash01(i + Math.floor(t * 15), 31) * GW.h / 5); ctx.fillStyle = i % 2 ? '#ffffff' : snap('#bfeaff'); ctx.fillRect(GW.x, yy, GW.w, 5 + (i % 3) * 5); }
     if (Math.floor(t * 4) % 2 === 0) shadowText(ctx, '◀◀ REWIND', GW.x + 40, GW.y + 80, F.title(34), '#ffffff', 'left', 4);
-  } else if ((sc.trans === 'fade' || sc.trans === 'iris') && age < sc.transT) {
-    const p = age / sc.transT;
-    const cells = 12;
-    for (let j = 0; j < 10; j++) for (let i = 0; i < cells; i++) if (hash01(i + j * 31, 41) > p) { ctx.fillStyle = '#2b1d3a'; ctx.fillRect(GW.x + i * 80, GW.y + j * 72, 80, 72); }
   }
-  for (const st of sc.steps) if (st.flash && t >= st.t0 && t - st.t0 < 0.35) { ctx.fillStyle = st.flash; ctx.globalAlpha = 1 - (t - st.t0) / 0.35; ctx.fillRect(GW.x, GW.y, GW.w, GW.h); ctx.globalAlpha = 1; }
   // overlays
   for (const st of sc.steps) {
     if (t < st.t0 || t >= st.t1) continue;
@@ -561,7 +564,7 @@ function drawGame(ctx, sc, t) {
 // ------------------------------------------------------------------ ending card
 function drawEnding(ctx, t) {
   const e = TL.ending, age = t - e.t0;
-  win(ctx, GW.x - 14, GW.y - 14, GW.w + 28, GW.h + 28, { top: '#7a5cd6', bot: '#4a3ab0' });
+  win(ctx, GW.x - 14, GW.y - 14, GW.w + 28, GW.h + 28, { top: '#6a52c8' });
   const cx = GW.x + GW.w / 2;
   const k = (d) => E.outBack(clamp((age - d) / 0.35));
   ctx.save();
@@ -572,7 +575,7 @@ function drawEnding(ctx, t) {
     [0.7, 'legawa.com', F.title(40), '#9be7ff', 350],
     [0.9, 'IG @bhyllabus  ·  TikTok @legawa.com', F.body(34, 600), '#ffffff', 420],
   ];
-  for (const [d, s, f, c, y] of lines) { const kk = k(d); if (kk <= 0) continue; ctx.save(); ctx.translate(cx, GW.y + y); ctx.scale(kk, kk); shadowText(ctx, s, 0, 0, f, c, 'center', 4); ctx.restore(); }
+  for (const [d, s, f, c, y] of lines) { if (age < d) continue; shadowText(ctx, s, cx, GW.y + y, f, snap(c), 'center', 5); }
   // the cast waves along the bottom
   const ids = Object.keys(CAST).slice(0, 6);
   ids.forEach((id, i) => {
@@ -582,7 +585,7 @@ function drawEnding(ctx, t) {
   });
   const disc = TL.disclaimer || 'Konten edukasi umum. Ikuti SPO & kebijakan fasilitas kesehatan Anda.';
   const L = wrap(ctx, disc, F.body(24, 500), GW.w - 120);
-  L.forEach((l, i) => shadowText(ctx, l, cx, GW.y + GW.h - 70 + i * 28 - (L.length - 1) * 28, F.body(24, 500), '#e6ddff', 'center', 2));
+  L.forEach((l, i) => shadowText(ctx, l, cx, GW.y + GW.h - 70 + i * 28 - (L.length - 1) * 28, F.body(24, 500), snap('#e6ddff'), 'center', 2));
   ctx.restore();
   // dialogue box: closing line in 4 languages
   drawDialog(ctx, { steps: [e.line] }, t);
