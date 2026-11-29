@@ -46,12 +46,15 @@ secara otomatis; saat membuat tokoh/prop/ruangan baru, ikuti juga semangatnya:
 Kit ini tetap menjadi tulang punggung (format, tokoh, tata letak, 4 bahasa, NES+ disetujui pemilik).
 Ketiga skill dimuat dengan alat Skill pada setiap run dan dipakai sesuai perannya:
 - **motion-reel** (`motion-reel:motion-reel`): render frame-exact dan mixing -14 LUFS (`SK=<base dir> ./make.sh`).
-- **procedural-film** (`procedural-film`, mode *retro*: piksel di palet NES + skor chip): acuan teknik
-  film retro (komposisi adegan, ritme gerak, pola skor chip/SFX, kritik kontak sheet). Terapkan
-  sarannya yang cocok ke spec (mis. pilihan `mood`, ketukan aksi, efek) atau ke kode kit bila jelas
-  meningkatkan mutu. Jangan memakai mode *drawn/photo-doodle* atau pembuat game platformer, jangan
-  mengganti mesin render kit. Bila sarannya bertentangan dengan "Gaya NES+" / format pemilik, kit menang.
-- **pixel-art** (`pixel-art`, preset NES): membuat/mengubah gambar menjadi aset piksel baru yang
+- **procedural-film** (`anthropic-skills:procedural-film`, mode *retro*): acuan teknik film retro.
+  Baca SKILL.md-nya serta `templates/art-bible-retro.md`, `reference/retro-sound.md` dan
+  `reference/retro-display.md` di folder skill; terapkan yang cocok ke spec (ketukan aksi pada grid,
+  keterbacaan sprite 16 px, pola lagu/SFX chip) dan pakai metode *critic waves*-nya (lembar 24 frame
+  kecil: tiap adegan harus terbaca di ponsel, tokoh utama ditemukan < 1 detik, teks piksel cukup
+  besar; perbaikan P1/P2 diverifikasi pada frame baru). JANGAN menjalankan pipeline 10 langkahnya,
+  mode drawn/photo-doodle, atau pembuat game platformer: format retronya 1920x1080 lanskap, tidak
+  cocok dengan reel 9:16 pemilik. Bila sarannya bertentangan dengan "Gaya NES+" / format pemilik, kit menang.
+- **pixel-art** (`anthropic-skills:pixel-art`, preset NES): membuat/mengubah gambar menjadi aset piksel baru yang
   dibutuhkan skenario (prop, objek, latar kecil). Pilih preset NES sendiri (lewati langkah
   `clarify`), lalu impor: `python3 tools/png2prop.py <png> <nama> --max 48 --colors 5 --into library`
   (prop pustaka, kemudian ekspor aset) atau `--into spec` (tempel ke `props_custom`). Gambar sumber
