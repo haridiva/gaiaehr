@@ -472,7 +472,9 @@ function drawDialog(ctx, sc, t) {
     const bg = ({ marah: '#ffb0a0', sedih: '#b8d2ff', takut: '#d6c2ff', kaget: '#fff39a', panik: '#ffc890', bangga: '#ffeaa0' })[st.emo] || c.bg || '#e0e8ff';
     ctx.fillStyle = snap(bg); ctx.fillRect(-ps / 2, -ps / 2, ps, ps);
     if (['kaget', 'panik', 'bangga'].includes(st.emo)) { ctx.fillStyle = '#ffffff'; const o = (Math.floor(t * 10) % 2) * 20; for (let yy = -ps / 2 + o; yy < ps / 2; yy += 40) ctx.fillRect(-ps / 2, yy, ps, 10); }
-    const pc = portrait(c, st.emo);
+    // mouth flap while this line's voice plays (whole-frame toggles, ~8 per second, rests on pauses)
+    const talking = st.vo && t >= st.vo.t0 && t < st.vo.t1 && Math.floor((t - st.vo.t0) * 8) % 2 === 0 && Math.floor((t - st.vo.t0) * 1.3) % 4 !== 3;
+    const pc = portrait(c, st.emo, !!talking);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(pc, 1, 1, 40, 40, -ps / 2, -ps / 2, ps, ps);
     for (const f of portraitFx(st.emo)) ctx.drawImage(f.cv, -ps / 2 + (f.x - 1) * 5, -ps / 2 + (f.y - 1) * 5, f.cv.width * 5, f.cv.height * 5);

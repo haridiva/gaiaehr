@@ -1,0 +1,25 @@
+{
+ "_doc": "Suara ElevenLabs untuk narator dan aturan pemeran suara. Model: eleven_v3 (bahasa Indonesia + tag emosi), generations_count 1.",
+ "model": "eleven_v3",
+ "narrator": {
+  "id": "Bwqn6cc0SdnxwdEP80mf",
+  "name": "Lucky Adrian",
+  "dipakai_untuk": "narrate, tips, ending_line"
+ },
+ "tokoh_baru": "Pilih dari creative_list_voices(languages=['id']) sesuai gender/usia/watak, catat di field voice tokoh itu; jangan memakai suara yang sudah dipakai tokoh lain atau Riyansam (suara Ki Oyen).",
+ "emo_tag": {
+  "senang": "[happy]",
+  "tertawa": "[laughs]",
+  "marah": "[angry]",
+  "kesal": "[annoyed]",
+  "sedih": "[sad]",
+  "takut": "[nervous]",
+  "kaget": "[surprised]",
+  "bingung": "[confused]",
+  "lega": "[relieved]",
+  "panik": "[panicked]",
+  "bangga": "[proudly]",
+  "malu": "[shyly]",
+  "serius": "[serious]"
+ }
+}

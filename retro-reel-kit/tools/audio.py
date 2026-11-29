@@ -276,6 +276,20 @@ def main():
     for s in tl["audio"]["sfx"]: sfx(fx, s["t"], s["s"])
     for l in tl["audio"]["loops"]: loop_sound(fx, l["t0"], l["t1"], l["s"])
     write_wav(FILM / "audio" / "sfx.wav", fx.L[:n], fx.R[:n], peak_db=-2.0, soft=True)
+    # voices (ElevenLabs lines from film/audio/vo/<key>.mp3), laid on their planned times
+    vo_wav = FILM / "audio" / "vo.wav"
+    if tl["audio"].get("vo"):
+        import subprocess
+        vt = Track(D)
+        for v in tl["audio"]["vo"]:
+            src = FILM / "audio" / "vo" / f"{v['key']}.mp3"
+            r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"], capture_output=True)
+            x = np.frombuffer(r.stdout, dtype="<f4").astype(float)
+            if len(x): vt.add(v["t"], x)
+        write_wav(vo_wav, vt.L[:n], vt.R[:n], peak_db=-1.0)
+        print(f"audio: vo.wav with {len(tl['audio']['vo'])} voiced lines")
+    elif vo_wav.exists():
+        vo_wav.unlink()
     period = 60.0 / tl.get("bpm", 140)
     beats = [round(i * period, 4) for i in range(int(D / period) + 1)]
     grid = {"offset": 0.0, "period": period, "bpm": tl.get("bpm", 140), "beats": beats, "downbeats": beats[::4],

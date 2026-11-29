@@ -19,6 +19,20 @@ def die(msg):
 
 def nch(s): return len(s or "")
 
+_vo_cache = {}
+def vo_len(key):
+    """Length in seconds of film/audio/vo/<key>.mp3 (ElevenLabs line), or 0 when absent."""
+    if key in _vo_cache: return _vo_cache[key]
+    f = FILM / "audio" / "vo" / f"{key}.mp3"
+    L = 0.0
+    if f.exists() and f.stat().st_size > 1000:
+        import subprocess
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True)
+        try: L = float(r.stdout.strip())
+        except ValueError: L = 0.0
+    _vo_cache[key] = L
+    return L
+
 def tri(o, where, need_zh=True):
     for k in ("id", "en", "es") + (("zh",) if need_zh else ()):
         if not isinstance(o.get(k), str) or not o.get(k).strip():
@@ -47,7 +61,7 @@ def main():
 
     t = 0.0
     scenes_out = []
-    audio = {"blips": [], "sfx": [], "loops": [], "music": []}
+    audio = {"blips": [], "sfx": [], "loops": [], "music": [], "vo": []}
     music_cur = None
 
     def music(t0, mood):
@@ -106,11 +120,18 @@ def main():
                 if max(nch(st["en"]), nch(st["es"])) > 130: print(f"WARNING {w}: en/es line long (>130) may be cut to 2 lines")
                 if nch(st["zh"]) > 52: print(f"WARNING {w}: zh line long (>52)")
                 typeT = max(0.4, nch(st["id"]) / 36.0)
-                o["typeT"] = round(typeT, 3)
                 dur = st.get("dur", min(7.5, max(2.2, 1.0 + nch(st["id"]) / 20.0)))
+                key = f"s{si}_{ki:02d}"
+                L = vo_len(key)
+                if L:   # voiced line: text types along with the voice, the step lasts the voice + a beat
+                    typeT = min(typeT, max(0.4, L * 0.85))
+                    dur = st.get("dur", max(L + 0.6, 0.8 + nch(st["id"]) / 26.0))
+                    o["vo"] = {"t0": round(s0 + 0.05, 3), "t1": round(s0 + 0.05 + L, 3)}
+                    audio["vo"].append({"t": round(s0 + 0.05, 3), "key": key})
+                o["typeT"] = round(typeT, 3)
                 pitch = cast[st["say"]].get("blip", 700) if "say" in st else 1100
                 k = 0.0
-                while k < typeT:
+                while k < typeT and not L:
                     audio["blips"].append({"t": round(s0 + k, 3), "f": pitch}); k += 0.065
                 if o.get("emote") in ("!", "!?"): audio["sfx"].append({"t": s0, "s": "alert"})
                 if o.get("emote") == "?": audio["sfx"].append({"t": s0, "s": "question"})
@@ -201,13 +222,19 @@ def main():
                 for ii, it in enumerate(items): tri(it, f"{w} item {ii}")
                 itemT = []
                 tt = s0 + 1.0
-                for it in items:
+                itemVo = []
+                for ii, it in enumerate(items):
                     itemT.append(round(tt, 3)); audio["sfx"].append({"t": tt, "s": "pop"})
+                    L = vo_len(f"s{si}_{ki:02d}_tip{ii}")
                     kk = 0.0
-                    while kk < nch(it["id"]) / 36.0: audio["blips"].append({"t": round(tt + 0.3 + kk, 3), "f": 1100}); kk += 0.065
-                    tt += 1.2 + nch(it["id"]) / 18.0
+                    while kk < nch(it["id"]) / 36.0 and not L: audio["blips"].append({"t": round(tt + 0.3 + kk, 3), "f": 1100}); kk += 0.065
+                    if L:
+                        audio["vo"].append({"t": round(tt + 0.25, 3), "key": f"s{si}_{ki:02d}_tip{ii}"})
+                        itemVo.append({"t0": round(tt + 0.25, 3), "t1": round(tt + 0.25 + L, 3)})
+                    else: itemVo.append(None)
+                    tt += max(1.2 + nch(it["id"]) / 18.0, L + 0.8) if L else 1.2 + nch(it["id"]) / 18.0
                 dur = st.get("dur", tt - s0 + 0.8)
-                o.update({"k": "tips", "title": tp.get("title", {"id": "TIPS"}), "items": items, "itemT": itemT})
+                o.update({"k": "tips", "title": tp.get("title", {"id": "TIPS"}), "items": items, "itemT": itemT, "itemVo": itemVo})
                 audio["sfx"].append({"t": s0, "s": "whoosh"})
             elif "hp" in st:
                 o.update({"k": "hp", "value": st["hp"]})
@@ -234,15 +261,20 @@ def main():
                            "transT": transT, "mood": mood, "hp": sc.get("hp"), "steps": steps})
         t = end
     # ending card
-    e0 = t; e1 = t + float(spec.get("ending_dur", 5.5))
+    Lend = vo_len("ending")
+    e0 = t; e1 = t + max(float(spec.get("ending_dur", 5.5)), (0.6 + Lend + 1.4) if Lend else 0)
     music(e0, "ending")
     audio["sfx"].append({"t": e0, "s": "whoosh"})
     music(e1, None)
     line = spec.get("ending_line") or {"id": "Ingat ya: tenang, ikuti prosedur, keselamatan nomor satu!", "en": "Remember: stay calm, follow procedure, safety first!", "es": "Recuerda: calma, sigue el protocolo, ¡la seguridad primero!", "zh": "记住：保持冷静，遵守流程，安全第一！"}
     tri(line, "ending_line")
     endline = {"k": "narrate", "label": "★ PESAN", "t0": e0 + 0.6, "t1": e1, "typeT": max(0.4, nch(line["id"]) / 32.0), **line}
+    if Lend:
+        endline["typeT"] = min(endline["typeT"], max(0.4, Lend * 0.85))
+        endline["vo"] = {"t0": round(e0 + 0.65, 3), "t1": round(e0 + 0.65 + Lend, 3)}
+        audio["vo"].append({"t": round(e0 + 0.65, 3), "key": "ending"})
     k = 0.0
-    while k < endline["typeT"]: audio["blips"].append({"t": round(e0 + 0.6 + k, 3), "f": 1100}); k += 0.065
+    while k < endline["typeT"] and not Lend: audio["blips"].append({"t": round(e0 + 0.6 + k, 3), "f": 1100}); k += 0.065
     D = round(e1, 3)
     tl = {"duration": D, "ep": spec.get("ep", "EP"), "title": spec["title"], "quest": spec.get("quest", ""),
           "cast": cast, "props_custom": spec.get("props_custom", {}), "disclaimer": spec.get("disclaimer"),
@@ -250,7 +282,7 @@ def main():
           "seed": spec.get("seed", 1), "bpm": BPM}
     (FILM / "timeline.json").write_text(json.dumps(tl, ensure_ascii=False, indent=1), encoding="utf-8")
     (FILM / "film.json").write_text(json.dumps({"title": spec["title"], "duration": D, "formats": ["9x16"], "poster": min(3.0, D / 2)}, indent=1))
-    print(f"plan: {len(scenes_out)} scenes, duration {D:.2f}s, {len(audio['sfx'])} sfx, {len(audio['blips'])} blips, music {[(m['mood'], round(m['t0'],1), round(m['t1'],1)) for m in audio['music']]}")
+    print(f"plan: {len(scenes_out)} scenes, duration {D:.2f}s, {len(audio['sfx'])} sfx, {len(audio['blips'])} blips, {len(audio['vo'])} voiced lines, music {[(m['mood'], round(m['t0'],1), round(m['t1'],1)) for m in audio['music']]}")
     for s in scenes_out:
         print(f"  scene {s['t0']:6.2f}-{s['t1']:6.2f}  {s['trans']:6s} mood={s['mood']}")
     if D > max_d:

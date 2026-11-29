@@ -1,8 +1,8 @@
 # Kit Reel RPG Retro (edukasi pelayanan kesehatan)
 
 Reel vertikal 9:16 bergaya game RPG 16-bit era SNES/NES: dunia piksel di kotak atas, kotak
-dialog dengan potret ekspresi tokoh di bawah, gamepad dekoratif di dasar layar. Tanpa suara
-narasi (seperti game lama): teks berjalan + bunyi "blip". Musik chiptune dan SFX 8-bit
+dialog dengan potret ekspresi tokoh di bawah, gamepad dekoratif di dasar layar. Dialog dan monolog
+disuarakan dengan ElevenLabs (lihat "Suara"); teks tetap berjalan seperti game lama. Musik chiptune dan SFX 8-bit
 disintesis di kode (asli, tanpa lagu pihak lain).
 
 ```
@@ -60,6 +60,25 @@ Ketiga skill dimuat dengan alat Skill pada setiap run dan dipakai sesuai peranny
   (prop pustaka, kemudian ekspor aset) atau `--into spec` (tempel ke `props_custom`). Gambar sumber
   tanpa garis tepi; sprite() menambah garis tepi dan mengunci warna ke palet NES+.
 Kredit di keterangan posting menyebut hanya skill yang benar-benar dimuat dan dipakai.
+
+## Suara dialog & monolog (ElevenLabs)
+Setiap `say` disuarakan dengan suara tokohnya (`voice` di characters.json), sedangkan `narrate`, item
+`tips`, dan `ending_line` disuarakan narator (`assets/voices.json`, "Lucky Adrian"). Model `eleven_v3`
+(bahasa Indonesia + tag emosi; tag diambil otomatis dari `emo`: kaget→[surprised], marah→[angry], dst.).
+Banner, menu, dan SFX tidak disuarakan. Alur:
+1. `python3 tools/vo_lines.py film/spec.json` → `film/vo/lines.json` (key, voice_id, teks, jumlah karakter).
+2. Buat tiap baris dengan `creative_generate_speech` (model dari lines.json, generations_count 1, satu
+   flow untuk semua baris; JANGAN mengulang panggilan yang sama: menagih dua kali), ambil URL dengan
+   `creative_get_generations` (≤ 4 id per panggilan), unduh dengan curl ke `film/audio/vo/<key>.mp3`
+   (host `elevenlabsusercontent.com` sudah diizinkan di lingkungan).
+3. `./make.sh`: plan.py menyesuaikan durasi tiap langkah dengan panjang suara (teks diketik seiring
+   suara, blip ketik dimatikan untuk baris bersuara), audio.py membuat `vo.wav`, mix.mjs menurunkan musik
+   di bawah suara (sidechain), potret bergerak mulutnya saat tokoh bicara.
+Baris tanpa berkas suara tetap jalan (blip ketik), jadi set suara yang tidak lengkap tidak merusak film.
+Pengucapan: tambahkan `"tts"` pada langkah/item bila ejaan perlu dibantu (mis. `"tts": "U Es Ge"` untuk
+"USG", `"C O dua"` untuk "CO2"); teks di layar tetap dari `id`. Suara menambah durasi ±10%: rancang
+naskah ≤ 75 dtk tanpa suara agar tetap ≤ 88 dtk. Kuota akun gratis 40.000 karakter/bulan dipakai
+bersama tugas lain: periksa `account_get_usage` dulu.
 
 ## Tata letak layar (1080x1920)
 HUD (EP, judul, QUEST, nyawa) y 70-182 · jendela game 960x720 y 200-920 (dunia 192x160 px

@@ -18,7 +18,7 @@ python3 -c "import numpy" 2>/dev/null || pip install --break-system-packages -q 
 python3 tools/plan.py film/spec.json --max "${MAXDUR:-88}"
 python3 tools/audio.py
 node "$S/render.mjs" --film film --format 9x16 --fps 30 --noblur --workers "${WORKERS:-4}" --video-only
-node "$S/mix.mjs" film --music-db -6 --sfx-db 0
+node "$S/mix.mjs" film --music-db -6 --sfx-db 0 --vo-db 3
 node "$S/render.mjs" --film film --format 9x16 --fps 30 --noblur --contact --every 4 >/dev/null || true
 node "$S/render.mjs" --film film --format 9x16 --fps 30 --noblur --poster 1.0 >/dev/null || true
 ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate:format=duration -of compact out/film/final.mp4

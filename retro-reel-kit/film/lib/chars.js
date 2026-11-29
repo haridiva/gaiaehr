@@ -232,10 +232,12 @@ export const EMO = {
   serius: { eyes: 'open', brows: 'angry_soft', mouth: 'flat' },
 };
 
-export function portrait(c, emo = 'normal') {
+// talking: the mouth opens on alternate frames while the character's voice line plays
+const TALK = { smile_small: 'smile_open', smile_open: 'O', laugh: 'smile_open', grin: 'smile_open', teeth: 'wavy_open', frown: 'O', O: 'frown', wavy: 'wavy_open', wavy_small: 'O', wavy_open: 'wavy', flat: 'O', flat_side: 'O' };
+export function portrait(c, emo = 'normal', talk = false) {
   const e = EMO[emo] ? emo : 'normal';
-  const key = `pt:${c.id}:${e}`;
-  const E = EMO[e];
+  const key = `pt:${c.id}:${e}${talk ? ':talk' : ''}`;
+  const E = talk ? { ...EMO[e], mouth: TALK[EMO[e].mouth] || 'O' } : EMO[e];
   const g = Array.from({ length: 40 }, () => Array(40).fill('.'));
   const style = c.hair || 'short';
   const hijab = style === 'hijab';
