@@ -42,6 +42,22 @@ secara otomatis; saat membuat tokoh/prop/ruangan baru, ikuti juga semangatnya:
    bila panjang). Jaga baris Indonesia ≤ 80 karakter agar tetap 32 px. EN/ES (Pixelify Sans) dan
    中文 (Unifont 16 px x2) lebih kecil.
 
+## Kombinasi tiga skill (motion-reel + procedural-film + pixel-art)
+Kit ini tetap menjadi tulang punggung (format, tokoh, tata letak, 4 bahasa, NES+ disetujui pemilik).
+Ketiga skill dimuat dengan alat Skill pada setiap run dan dipakai sesuai perannya:
+- **motion-reel** (`motion-reel:motion-reel`): render frame-exact dan mixing -14 LUFS (`SK=<base dir> ./make.sh`).
+- **procedural-film** (`procedural-film`, mode *retro*: piksel di palet NES + skor chip): acuan teknik
+  film retro (komposisi adegan, ritme gerak, pola skor chip/SFX, kritik kontak sheet). Terapkan
+  sarannya yang cocok ke spec (mis. pilihan `mood`, ketukan aksi, efek) atau ke kode kit bila jelas
+  meningkatkan mutu. Jangan memakai mode *drawn/photo-doodle* atau pembuat game platformer, jangan
+  mengganti mesin render kit. Bila sarannya bertentangan dengan "Gaya NES+" / format pemilik, kit menang.
+- **pixel-art** (`pixel-art`, preset NES): membuat/mengubah gambar menjadi aset piksel baru yang
+  dibutuhkan skenario (prop, objek, latar kecil). Pilih preset NES sendiri (lewati langkah
+  `clarify`), lalu impor: `python3 tools/png2prop.py <png> <nama> --max 48 --colors 5 --into library`
+  (prop pustaka, kemudian ekspor aset) atau `--into spec` (tempel ke `props_custom`). Gambar sumber
+  tanpa garis tepi; sprite() menambah garis tepi dan mengunci warna ke palet NES+.
+Kredit di keterangan posting menyebut hanya skill yang benar-benar dimuat dan dipakai.
+
 ## Tata letak layar (1080x1920)
 HUD (EP, judul, QUEST, nyawa) y 70-182 · jendela game 960x720 y 200-920 (dunia 192x160 px
 diperbesar 5x, 16 px atas dinding terpotong) · kotak dialog y 940-1530 (potret 200 px, nama,
